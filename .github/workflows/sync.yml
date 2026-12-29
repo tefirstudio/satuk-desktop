@@ -1,0 +1,64 @@
+name: Sync desktop components
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 */6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: suite-sync
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.repository == 'tefirstudio/satuk-desktop' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      tree: ${{ steps.collect.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: collect
+        run: |
+          set -euo pipefail
+          bash scripts/sync.sh
+          if ! git diff --cached --quiet; then
+            echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
+            bash scripts/check.sh
+          fi
+  integrate:
+    needs: check
+    if: needs.check.outputs.tree != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Reproduce the verified tree
+        env:
+          EXPECTED: ${{ needs.check.outputs.tree }}
+        run: |
+          set -euo pipefail
+          git switch -c "sync/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          bash scripts/sync.sh
+          test "$(git write-tree)" = "$EXPECTED"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Sync verified Satuk desktop component sources"
+      - name: Fast-forward the suite
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          branch=$(git branch --show-current)
+          git push origin "$branch"
+          git switch main
+          git merge --ff-only "$branch"
+          git push origin main
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          git push origin --delete "$branch"
