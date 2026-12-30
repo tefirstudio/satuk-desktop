@@ -5,7 +5,7 @@
 
 A lightweight, configurable Linux desktop project targeting independent Wayland and X11 sessions. The design centers on a shared Rust policy engine, one active window manager and an event-driven shell.
 
-**Design stage** · The repositories contain scope, acceptance tests to implement and repository automation. No compositor, installable session, benchmark or working desktop is available yet.
+**First increment** · The shared policy library lives in [components/core](components/core/) and builds as part of this workspace: layout policy, a pure reducer, the configuration schema and a local IPC contract, verified by display-independent tests. The QA harness ([components/qa](components/qa/)) runs nested Xvfb scenarios with evidence and redaction checks, and the session launcher ([components/session](components/session/)) provides session entries, a startup graph and orderly logout. No window manager consumes the policy yet; the compositor and the X11 manager are being implemented in their repositories.
 
 ## User experience
 
